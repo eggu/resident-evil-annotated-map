@@ -53,6 +53,7 @@ run([sys.executable, 'tests/test_sd_native.py'])
 run([sys.executable, 'tests/test_sd_auto.py'])
 run([sys.executable, 'tests/test_hd_off.py'])
 run([sys.executable, 'tests/test_map_settings.py'])
+run([sys.executable, 'tests/test_steam.py'])
 if args.package or args.candidate:
     # release ZIP: copy-into-game-folder layout; bundled Ultimate ASI Loader (dsound.dll) loads scripts/*.asi
     import zipfile

@@ -55,7 +55,8 @@ POP = dict(GetModuleFileNameA=12, GetModuleHandleA=4, GetPrivateProfileIntA=16, 
            WritePrivateProfileStringA=16, VirtualProtect=16, FlushInstructionCache=12, GetCurrentProcess=0, CreateFileA=28,
            WriteFile=20, CloseHandle=4, DisableThreadLibraryCalls=4, lstrlenA=4, GetForegroundWindow=0,
            GetWindowThreadProcessId=8, GetCurrentProcessId=0, GetAsyncKeyState=4, GetTickCount=0, wsprintfA=0,
-           LoadLibraryA=4, GetProcAddress=8, lstrcmpiA=8, CopyFileA=12, GetFileAttributesA=4, MoveFileExA=12, DeleteFileA=4)
+           LoadLibraryA=4, GetProcAddress=8, lstrcmpiA=8, CopyFileA=12, GetFileAttributesA=4, MoveFileExA=12, DeleteFileA=4,
+           SetWindowsHookExA=16, UnhookWindowsHookEx=4, CallNextHookEx=16, GetCurrentThreadId=0)
 
 
 def arg(i):
@@ -120,6 +121,12 @@ def imp_GetTickCount():
     state['clock_keys'] = keys
     state['clock'] = state.get('clock', 0) + 34
     return state['clock']
+def imp_SetWindowsHookExA():   # packed (Steam) exe: install deferred to a WH_CBT hook
+    state['cbt'] = (arg(0), arg(1), arg(3)); return 0xbeef
+def imp_UnhookWindowsHookEx():
+    state['unhooked'] = arg(0); return 1
+def imp_CallNextHookEx():
+    return 0
 def imp_GetForegroundWindow():
     return 0x77
 

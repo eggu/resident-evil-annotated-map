@@ -1305,6 +1305,52 @@ static int patch_call(uintptr_t at, uintptr_t expect, void *target) {
     return 1;
 }
 
+/* Verify every call site, then patch them all. loud=0 while the code may still be packed (Steam), so a retry stays quiet. */
+static int try_install(int loud) {
+    /* No Classic REbirth is fine: the map hooks below patch the exe's own call sites (checked first) and use its texture/sprite functions; only the HD overlay needs REbirth (SD mode then). */
+    static const uintptr_t draw_sites[] = {0x43c491, 0x43c4f3, 0x43c53f, 0x43c5f5, 0x43c620, 0x43c645, 0x43c704, 0x43c773, 0x43c784};
+    /* verify everything before patching anything */
+    for (unsigned i = 0; i < sizeof draw_sites / sizeof *draw_sites; i++) {
+        uintptr_t a = draw_sites[i];
+        if (*(unsigned char *)a != 0xe8 || a + 5 + *(int32_t *)(a + 1) != 0x43c7c0) { if (loud) log_fmt("Unexpected map draw site %x bytes %x %x", (int)a, *(int *)a, *(unsigned char *)(a + 4), 0); return 0; }
+    }
+    const uintptr_t up[] = {0x43c158, 0x43c2bc};
+    for (unsigned i = 0; i < 2; i++) if (*(unsigned char *)up[i] != 0xe8 || up[i] + 5 + *(int32_t *)(up[i] + 1) != 0x43f950) { if (loud) log_text("Unexpected upload site"); return 0; }
+    if (*(unsigned char *)0x441de5 != 0xe8 || 0x441de5 + 5 + *(int32_t *)(0x441de6) != 0x47a9b0) { if (loud) log_text("Unexpected Add_sprt submit site"); return 0; }
+    const uintptr_t direct_sites[] = {0x48d0aa, 0x48d0a2, 0x40b5ac, 0x40b5c2, 0x40b91b, 0x40b958, 0x40b96b, 0x40b6d6, 0x40b6ed, 0x43be2a};
+    const uintptr_t direct_targets[] = {0x414dd0, 0x414e60, 0x4172c0, 0x40ba50, 0x40ba50, 0x40ba50, 0x40bb60, 0x465a10, 0x488310, 0x43be40};
+    void *direct_hooks[] = {camera_update_hook, camera_change_hook, menu_begin_hook, menu_cleanup_hook,
+                           menu_cleanup_hook, menu_cleanup_hook, menu_ui_hook, menu_input_hook, menu_status_draw_hook, selector_draw_hook};
+    for (unsigned i = 0; i < sizeof direct_sites / sizeof *direct_sites; i++) {
+        uintptr_t at = direct_sites[i];
+        if (*(unsigned char *)at != 0xe8 || at + 5 + *(int32_t *)(at + 1) != direct_targets[i]) {
+            if (loud) log_fmt("Unexpected direct map call %x bytes %x %x", (int)at, *(int *)at, *(unsigned char *)(at + 4), 0);
+            return 0;
+        }
+    }
+    load_settings();
+    for (unsigned i = 0; i < sizeof draw_sites / sizeof *draw_sites; i++) patch_call(draw_sites[i], 0x43c7c0, (void *)map_draw_hook);
+    patch_call(0x43c158, 0x43f950, (void *)upload_page_hook);
+    patch_call(0x43c2bc, 0x43f950, (void *)upload_flash_hook);
+    patch_call(0x441de5, 0x47a9b0, (void *)submit_stub);
+    for (unsigned i = 0; i < sizeof direct_sites / sizeof *direct_sites; i++) patch_call(direct_sites[i], direct_targets[i], direct_hooks[i]);
+    log_fmt("Annotated Map installed: markers=%d bitmaps=%d lang=%d scope=%d", OV_MARKER_COUNT, OV_BITMAP_COUNT, english, scope);
+    return 1;
+}
+
+/* Steam's japanese\Biohazard.exe is the same build wrapped in Enigma: DSOUND is a static import, so the ASI loader can run us
+ * before the code is unpacked. Retry on each window creation of this thread; the game window comes after the unpack. */
+static HHOOK deferred_hook;
+static LRESULT CALLBACK deferred_install(int code, WPARAM w, LPARAM l) {
+    static int tries;
+    if (code == HCBT_CREATEWND && deferred_hook) {
+        ++tries;
+        log_fmt("Deferred install attempt %d", tries, 0, 0, 0);
+        if (try_install(tries <= 4)) { UnhookWindowsHookEx(deferred_hook); deferred_hook = NULL; }   /* first attempts log the failing site and bytes */
+    }
+    return CallNextHookEx(NULL, code, w, l);
+}
+
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *unused) {
     (void)unused;
     if (reason != DLL_PROCESS_ATTACH) return TRUE;
@@ -1328,33 +1374,10 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *unused) {
     log_fmt("DllMain module=%x file=%d", (int)(uintptr_t)inst, (int)GetModuleFileNameA(inst, path, MAX_PATH), 0, 0);
     if ((uintptr_t)GetModuleHandleA(NULL) != 0x400000) return TRUE;
     IMAGE_NT_HEADERS32 *nt = (void *)(0x400000 + ((IMAGE_DOS_HEADER *)0x400000)->e_lfanew);
-    if (nt->FileHeader.TimeDateStamp != EXE_TIMESTAMP || nt->OptionalHeader.SizeOfImage != EXE_IMAGE_SIZE) { log_text("Unsupported Biohazard.exe; not installed"); return TRUE; }
-    /* No Classic REbirth is fine: the map hooks below patch the exe's own call sites (checked first) and use its texture/sprite functions; only the HD overlay needs REbirth (SD mode then). */
-    static const uintptr_t draw_sites[] = {0x43c491, 0x43c4f3, 0x43c53f, 0x43c5f5, 0x43c620, 0x43c645, 0x43c704, 0x43c773, 0x43c784};
-    /* verify everything before patching anything */
-    for (unsigned i = 0; i < sizeof draw_sites / sizeof *draw_sites; i++) {
-        uintptr_t a = draw_sites[i];
-        if (*(unsigned char *)a != 0xe8 || a + 5 + *(int32_t *)(a + 1) != 0x43c7c0) { log_fmt("Unexpected map draw site %x", (int)a, 0, 0, 0); return TRUE; }
-    }
-    const uintptr_t up[] = {0x43c158, 0x43c2bc};
-    for (unsigned i = 0; i < 2; i++) if (*(unsigned char *)up[i] != 0xe8 || up[i] + 5 + *(int32_t *)(up[i] + 1) != 0x43f950) { log_text("Unexpected upload site"); return TRUE; }
-    if (*(unsigned char *)0x441de5 != 0xe8 || 0x441de5 + 5 + *(int32_t *)(0x441de6) != 0x47a9b0) { log_text("Unexpected Add_sprt submit site"); return TRUE; }
-    const uintptr_t direct_sites[] = {0x48d0aa, 0x48d0a2, 0x40b5ac, 0x40b5c2, 0x40b91b, 0x40b958, 0x40b96b, 0x40b6d6, 0x40b6ed, 0x43be2a};
-    const uintptr_t direct_targets[] = {0x414dd0, 0x414e60, 0x4172c0, 0x40ba50, 0x40ba50, 0x40ba50, 0x40bb60, 0x465a10, 0x488310, 0x43be40};
-    void *direct_hooks[] = {camera_update_hook, camera_change_hook, menu_begin_hook, menu_cleanup_hook,
-                           menu_cleanup_hook, menu_cleanup_hook, menu_ui_hook, menu_input_hook, menu_status_draw_hook, selector_draw_hook};
-    for (unsigned i = 0; i < sizeof direct_sites / sizeof *direct_sites; i++) {
-        uintptr_t at = direct_sites[i];
-        if (*(unsigned char *)at != 0xe8 || at + 5 + *(int32_t *)(at + 1) != direct_targets[i]) {
-            log_fmt("Unexpected direct map call %x", (int)at, 0, 0, 0); return TRUE;
-        }
-    }
-    load_settings();
-    for (unsigned i = 0; i < sizeof draw_sites / sizeof *draw_sites; i++) patch_call(draw_sites[i], 0x43c7c0, (void *)map_draw_hook);
-    patch_call(0x43c158, 0x43f950, (void *)upload_page_hook);
-    patch_call(0x43c2bc, 0x43f950, (void *)upload_flash_hook);
-    patch_call(0x441de5, 0x47a9b0, (void *)submit_stub);
-    for (unsigned i = 0; i < sizeof direct_sites / sizeof *direct_sites; i++) patch_call(direct_sites[i], direct_targets[i], direct_hooks[i]);
-    log_fmt("Annotated Map installed: markers=%d bitmaps=%d lang=%d scope=%d", OV_MARKER_COUNT, OV_BITMAP_COUNT, english, scope);
+    if (nt->FileHeader.TimeDateStamp != EXE_TIMESTAMP) { log_text("Unsupported Biohazard.exe; not installed"); return TRUE; }
+    int packed = nt->OptionalHeader.SizeOfImage != EXE_IMAGE_SIZE;   /* GOG 0x990000; Steam (Enigma) 0x5385000 */
+    if (try_install(!packed) || !packed) return TRUE;
+    deferred_hook = SetWindowsHookExA(WH_CBT, deferred_install, NULL, GetCurrentThreadId());
+    log_fmt("Packed exe (image %x): install deferred to window creation, hook=%d", (int)nt->OptionalHeader.SizeOfImage, deferred_hook != NULL, 0, 0);
     return TRUE;
 }

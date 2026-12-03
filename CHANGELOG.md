@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+English
+- Steam version support: the Japanese `Biohazard.exe` in the Steam release (`4249100_Biohazard\japanese`) is now supported.
+
+한국어
+- Steam판 지원: Steam판의 일본어 `Biohazard.exe`(`4249100_Biohazard\japanese`)를 지원합니다.
+
 ## 1.3.1 - 2026-11-13
 
 English
