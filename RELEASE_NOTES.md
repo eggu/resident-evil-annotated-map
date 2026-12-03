@@ -1,12 +1,15 @@
-# Annotated Map: Survivor's Notes — 1.3.1
+# Annotated Map: Survivor's Notes — 1.4.0
 
 ## English
 
 **What's changed**
 
-- **HD or SD is chosen more strictly.** With `DisplayMode=Auto`, HD mode is used only when Classic REbirth is installed (its `ddraw.dll` in the game folder) with `HDLoader=1`, and `RetroMode` and `LowResEnable` off in its `config.ini`. Every other case is SD mode.
-- **Classic REbirth is now needed only for HD mode.** Without it, the mod starts in SD mode instead of refusing to start.
-- The mode is chosen when the map is first drawn, so it follows the settings REbirth applies at startup.
+- **Steam version support in every language.** The mod now runs on the Steam release of Resident Evil (1996): the Japanese `Biohazard.exe` and the English, French and German `ResidentEvil.exe`.
+- English, French and German use SD mode. HD mode needs the Japanese version with Classic REbirth, as before.
+
+**Installing on Steam**
+
+Copy the ZIP contents into the folder of the language you play under `steamapps\common\4249100_Biohazard` (`japanese`, `english`, `french` or `german`). The language that starts is set by `LanguageSetting` in `4249100_Launcher.ini`.
 
 **Upgrading**
 
@@ -18,9 +21,12 @@ Known limitations: see the README.
 
 **바뀐 점**
 
-- **HD·SD 선택 기준이 엄격해졌습니다.** `DisplayMode=Auto`에서는 Classic REbirth가 설치되어 있고(게임 폴더의 `ddraw.dll`) `config.ini`에서 `HDLoader=1`, `RetroMode`·`LowResEnable`이 꺼져 있을 때만 HD 모드이며, 그 밖의 모든 경우는 SD 모드입니다.
-- **Classic REbirth는 이제 HD 모드에만 필요합니다.** 없으면 모드가 시작을 거부하지 않고 SD 모드로 시작합니다.
-- 지도를 처음 그릴 때 모드를 정하므로 REbirth가 시작할 때 적용한 설정을 따릅니다.
+- **Steam판 전 언어 지원.** Steam판 Resident Evil(1996)의 일본어 `Biohazard.exe`와 영어·프랑스어·독일어 `ResidentEvil.exe`에서 모드가 동작합니다.
+- 영어·프랑스어·독일어판은 SD 모드로 표시됩니다. HD 모드는 지금처럼 일본어판과 Classic REbirth가 필요합니다.
+
+**Steam판 설치**
+
+ZIP의 내용을 `steamapps\common\4249100_Biohazard` 아래 플레이하는 언어의 폴더(`japanese`, `english`, `french`, `german`)에 복사합니다. 실행되는 언어는 `4249100_Launcher.ini`의 `LanguageSetting`으로 정해집니다.
 
 **업그레이드**
 
