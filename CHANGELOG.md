@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 - 2026-12-03
 
 English
-- Steam version support: the Japanese `Biohazard.exe` in the Steam release (`4249100_Biohazard\japanese`) is now supported.
+- Steam version support in every language: Japanese (`Biohazard.exe`) and English, French and German (`ResidentEvil.exe`, SD mode).
 
 한국어
-- Steam판 지원: Steam판의 일본어 `Biohazard.exe`(`4249100_Biohazard\japanese`)를 지원합니다.
+- Steam판 전 언어 지원: 일본어(`Biohazard.exe`)와 영어·프랑스어·독일어(`ResidentEvil.exe`, SD 모드).
 
 ## 1.3.1 - 2026-11-13
 

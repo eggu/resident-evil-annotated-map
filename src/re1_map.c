@@ -4,20 +4,36 @@
 #include <windows.h>
 #include <stdint.h>
 #include "overlay_data.h"
+#include "addr_tables.h"
+
+/* game: NULL for the Japanese Biohazard.exe (the addresses below are its own), else a Steam ResidentEvil.exe build whose
+ * addresses come from src/addr_tables.h (tools/port_addrs.py). Every address in this file goes through A(). */
+static const Build *game;
+static uint32_t addr_missing;
+static uintptr_t A(uintptr_t jp) {
+    if (!game) return jp;
+    unsigned lo = 0, hi = game->count;
+    while (lo < hi) { unsigned mid = (lo + hi) / 2; if (game->map[mid].jp < jp) lo = mid + 1; else hi = mid; }
+    if (lo < game->count && game->map[lo].jp == jp) return game->map[lo].va;
+    if (!addr_missing) addr_missing = (uint32_t)jp;
+    return jp;   /* never patched: try_install refuses once addr_missing is set */
+}
 
 #define EXE_TIMESTAMP 0x3642d468u
 #define EXE_IMAGE_SIZE 0x990000u
-#define STATUS_FLG (*(volatile uint32_t *)0xC33090)
-#define STAGE_NO (*(volatile uint8_t *)0xC386F0)
-#define MAP_STATE ((volatile uint8_t *)0xB38DE0)       /* +5 map stage, +6 page, +7 current slot */
-#define MAP_LOADED_PAGE (*(volatile uint8_t *)0xC2E93D) /* page+0x7c once loaded (0x43bfb0) */
-#define MAP_SPRITE ((volatile int16_t *)0x4B1D58)       /* GsSPRITE: x@+4 y@+6, mx@+0x18 my@+0x1a, sx@+0x1c sy@+0x1e */
-#define FLG_DOOR ((volatile uint32_t *)0xC38744)
-#define FLG_PICKUP ((volatile uint32_t *)0xC3876C)
-#define FLG_VISITED ((volatile uint32_t *)0xC387A0)
-#define FLG_KILL ((volatile uint32_t *)0xC3874C)   /* enemy killed: em_set 0x4191b0 skips the spawn while set */
-#define SLOT_SIZE 0x21c
-#define TEX_SLOT ((unsigned char *)(0x6977a8 + 13 * SLOT_SIZE)) /* Add_sprt slot n=-2, upload idx 1 (as the Korean HD translation) */
+#define STATUS_FLG (*(volatile uint32_t *)A(0xC33090))
+#define STAGE_NO (*(volatile uint8_t *)A(0xC386F0))
+#define MAP_STATE ((volatile uint8_t *)A(0xB38DE0))       /* +5 map stage, +6 page, +7 current slot */
+#define MAP_LOADED_PAGE (*(volatile uint8_t *)A(0xC2E93D)) /* page+0x7c once loaded (0x43bfb0) */
+#define MAP_SPRITE ((volatile int16_t *)A(0x4B1D58))       /* GsSPRITE: x@+4 y@+6, mx@+0x18 my@+0x1a, sx@+0x1c sy@+0x1e */
+#define FLG_DOOR ((volatile uint32_t *)A(0xC38744))
+#define FLG_PICKUP ((volatile uint32_t *)A(0xC3876C))
+#define FLG_VISITED ((volatile uint32_t *)A(0xC387A0))
+#define FLG_KILL ((volatile uint32_t *)A(0xC3874C))   /* enemy killed: em_set 0x4191b0 skips the spawn while set */
+#define SLOT_MAX 0x37c                                   /* Steam ResidentEvil.exe slots; Japanese 0x21c */
+#define SLOT_SIZE (game ? game->slot_stride : 0x21cu)
+#define SLOT_F(off) ((game ? game->slot_delta : 0u) + (off))   /* count +0x1e0, textures +0x1e8, bounds +0x208 (Japanese layout) */
+#define TEX_SLOT ((unsigned char *)((game ? game->slot_base : 0x6977a8u) + 13 * SLOT_SIZE)) /* Add_sprt slot n=-2, upload idx 1 (as the Korean HD translation) */
 #define TILE_TEX OV_TILE_TEX   /* overlay tiles: 32 PSX px at OV_SCALE texels each */
 #define BG_TEX 256            /* background / terrain / outline textures */
 #define TILE_PSX (TILE_TEX / OV_SCALE)
@@ -213,8 +229,8 @@ static int room_known(unsigned stage, unsigned slot, unsigned page, int name) {
     return scope == 3 || slot_visited(stage, slot) || ((scope == 2 || name) && page_revealed(page));
 }
 
-static const uintptr_t ck_group[10] = {0xC38790, 0xC38724, 0xC38744, 0xC3874C, 0xC33098, 0xC33090, 0xC3AB90, 0xC3876C, 0xC387A0, 0xAA7A80};
-static int ck(unsigned group, unsigned bit) { return group < 10 && flag_on((volatile uint32_t *)ck_group[group], bit); }
+static const uintptr_t ck_group_jp[10] = {0xC38790, 0xC38724, 0xC38744, 0xC3874C, 0xC33098, 0xC33090, 0xC3AB90, 0xC3876C, 0xC387A0, 0xAA7A80};
+static int ck(unsigned group, unsigned bit) { return group < 10 && flag_on((volatile uint32_t *)A(ck_group_jp[group]), bit); }
 /* Item placement guards from the room's init SCD (if ck(...)): shown only if some placement record would put the
  * item there now, e.g. Jill's Master Key only while Flg_1[91] is clear. Rows: group, bit, flags
  * (1 = needs set, 2 = negated guard / else branch, 4 = new guard, 8 = new alternative); 254 = unknown (passes). */
@@ -298,7 +314,7 @@ static int open_pressed(void) {
 static int close_pressed(void) {
     static int cd;
     int c = edge(foreground() && close_vk && (GetAsyncKeyState(close_vk) & 0x8000), &cd);
-    int cancel = close_on_cancel && (*(volatile uint16_t *)0xC38712 & 0x8000);   /* cancel action, as the native menu (0x40b6ab) */
+    int cancel = close_on_cancel && (*(volatile uint16_t *)A(0xC38712) & 0x8000);   /* cancel action, as the native menu (0x40b6ab) */
     return open_pressed() || c || cancel;
 }
 static int key_code(const char *v, int def) {   /* "M", "ESC", "TAB", "F1".."F12", "0x4D"; "" or "NONE" disables */
@@ -321,19 +337,19 @@ static int pad_code(const char *v, int def) {   /* XInput button names; "" defau
 }
 static void request_direct_map(void) {
     if (!open_pressed()) return;
-    log_fmt("M request mode=%d busy=%d control=%x status=%x", *(volatile unsigned char *)0xC330AC,
-            *(volatile unsigned char *)0xC3523E, *(volatile uint16_t *)0xC3AB90, (int)STATUS_FLG);
-    if (*(volatile unsigned char *)0xC330AC != 2 || *(volatile unsigned char *)0xC3523E != 0 ||
-        (*(volatile uint16_t *)0xC3AB90 & 0x140) != 0x140 || (STATUS_FLG & 0x40ff00u)) return;
+    log_fmt("M request mode=%d busy=%d control=%x status=%x", *(volatile unsigned char *)A(0xC330AC),
+            *(volatile unsigned char *)A(0xC3523E), *(volatile uint16_t *)A(0xC3AB90), (int)STATUS_FLG);
+    if (*(volatile unsigned char *)A(0xC330AC) != 2 || *(volatile unsigned char *)A(0xC3523E) != 0 ||
+        (*(volatile uint16_t *)A(0xC3AB90) & 0x140) != 0x140 || (STATUS_FLG & 0x40ff00u)) return;
     /* Leave pause, task scheduling and resource ownership to the game's own menu path. */
-    *(volatile uint16_t *)0xC3F8E0 |= 0x800;
+    *(volatile uint16_t *)A(0xC3F8E0) |= 0x800;
     direct_pending = 1; log_text("M accepted: native menu requested");
 }
 static void __cdecl camera_update_hook(int mode) {
-    ((void(__cdecl *)(int))0x414dd0)(mode); request_direct_map();
+    ((void(__cdecl *)(int))A(0x414dd0))(mode); request_direct_map();
 }
 static void __cdecl camera_change_hook(void) {
-    ((void(__cdecl *)(void))0x414e60)(); request_direct_map();
+    ((void(__cdecl *)(void))A(0x414e60))(); request_direct_map();
 }
 
 /* ---------- native calls */
@@ -342,15 +358,16 @@ typedef int(__cdecl *upload_fn)(void *, int, int, int);
 typedef int(__cdecl *upload_map_fn)(void *, int, int, int, int, int, int, int);
 typedef void(__cdecl *map_draw_fn)(void *);
 typedef void(__fastcall *slot_fn)(void *);                     /* __thiscall with no stack args == fastcall(ecx) */
-static const add_sprt_fn add_sprt = (add_sprt_fn)0x441920;
-static const upload_fn upload_tim = (upload_fn)0x43f700;
-static const upload_map_fn upload_map_tim = (upload_map_fn)0x43f950;
-static const map_draw_fn native_map_draw = (map_draw_fn)0x43c7c0;
-static const slot_fn slot_construct = (slot_fn)0x4983f0, slot_destruct = (slot_fn)0x498040;
-static void(__cdecl *const texture_free)(void *) = (void(__cdecl *)(void *))0x43f2e0;
+#define add_sprt ((add_sprt_fn)A(0x441920))
+#define upload_tim ((upload_fn)A(0x43f700))
+#define upload_map_tim ((upload_map_fn)A(0x43f950))
+#define native_map_draw ((map_draw_fn)A(0x43c7c0))
+#define slot_construct ((slot_fn)A(0x4983f0))
+#define slot_destruct ((slot_fn)A(0x498040))
+#define texture_free ((void(__cdecl *)(void *))A(0x43f2e0))
 
 /* ---------- tiles: 4bpp 256x256 TIMs, one native texture slot state each */
-typedef struct { int used; unsigned char state[SLOT_SIZE]; } Tile;
+typedef struct { int used; unsigned char state[SLOT_MAX]; } Tile;
 static Tile notice_tile, sd_arrows;
 static void sd_frame(unsigned page, int left, int top);
 static void sd_service(void);
@@ -382,13 +399,13 @@ static unsigned char tim_buf[20 + 32 + 12 + TILE_TEX * TILE_TEX / 2];
 __declspec(dllexport) volatile int ov_uv_scale;  /* exported for tests/test_native.py */
 
 static void release_slot(unsigned char *slot) {
-    unsigned count = *(unsigned *)(slot + 0x1e0);
-    for (unsigned i = 0; i < count && i < 8; i++) { void *t = *(void **)(slot + 0x1e8 + i * 4); if (t) texture_free(t); }
+    unsigned count = *(unsigned *)(slot + SLOT_F(0x1e0));
+    for (unsigned i = 0; i < count && i < 8; i++) { void *t = *(void **)(slot + SLOT_F(0x1e8) + i * 4); if (t) texture_free(t); }
     slot_destruct(slot);
 }
 static void release_tile(Tile *t) {
     if (!t->used) return;
-    unsigned char saved[SLOT_SIZE]; memcpy(saved, TEX_SLOT, SLOT_SIZE);
+    unsigned char saved[SLOT_MAX]; memcpy(saved, TEX_SLOT, SLOT_SIZE);
     memcpy(TEX_SLOT, t->state, SLOT_SIZE); release_slot(TEX_SLOT);
     memcpy(TEX_SLOT, saved, SLOT_SIZE); t->used = 0;
 }
@@ -400,15 +417,15 @@ static int upload_tile(Tile *t, const unsigned char *px, const unsigned short *p
     uint32_t *p = (uint32_t *)(tim_buf + 52); p[0] = 12 + size * size / 2;
     uint16_t *pd = (uint16_t *)(tim_buf + 56); pd[0] = 0; pd[1] = 0; pd[2] = (uint16_t)(size / 4); pd[3] = (uint16_t)size;
     memcpy(tim_buf + 64, px, size * size / 2);
-    unsigned char saved[SLOT_SIZE]; memcpy(saved, TEX_SLOT, SLOT_SIZE);
+    unsigned char saved[SLOT_MAX]; memcpy(saved, TEX_SLOT, SLOT_SIZE);
     memset(TEX_SLOT, 0, SLOT_SIZE);
     slot_construct(TEX_SLOT);
     /* Add_sprt adds the page origin again; page zero keeps tile UVs local. */
     upload_tim(tim_buf, 0, 0, 1);
-    int ok = *(unsigned *)(TEX_SLOT + 0x1e0) == 1 && *(void **)(TEX_SLOT + 0x1e8);
+    int ok = *(unsigned *)(TEX_SLOT + SLOT_F(0x1e0)) == 1 && *(void **)(TEX_SLOT + SLOT_F(0x1e8));
     if (ok) {
         /* REbirth's HD upload leaves the original Add_sprt bounds empty. */
-        int16_t *rect = (int16_t *)(TEX_SLOT + 0x208);
+        int16_t *rect = (int16_t *)(TEX_SLOT + SLOT_F(0x208));
         rect[0] = rect[1] = 0; rect[2] = (int16_t)(size / 4); rect[3] = (int16_t)size;
         rect[4] = 0; rect[5] = 480; rect[6] = 0; rect[7] = 1; rect[8] = 0;
         memcpy(t->state, TEX_SLOT, SLOT_SIZE);
@@ -858,11 +875,11 @@ static void draw_part(Tile *tile, int x, int y, int u, int v, int w, int h);
 /* Player arrow (fullscreen): Pl_work 0xC351B4 Pos_x +0x34, Pos_z +0x3C, Cdir_y +0x74 (RE1-Mod-SDK PLAYER_WORK; exe 0x402372/0x402bfe).
  * World -> map TIM pixels with the room's fitted transform (tools/fit.py). Semi-transparent, blinking. */
 static void draw_player(void) {
-    unsigned stage = MAP_STATE[5], room = *(volatile uint8_t *)0xC386F1;
+    unsigned stage = MAP_STATE[5], room = *(volatile uint8_t *)A(0xC386F1);
     if (stage >= 5 || room >= 32) return;
     const OvXform *t = &ov_xform[stage][room];
     if (!t->kind || t->page != cached_page) return;
-    int x = *(volatile int32_t *)0xC351E8, z = *(volatile int32_t *)0xC351F0, px256, py256;
+    int x = *(volatile int32_t *)A(0xC351E8), z = *(volatile int32_t *)A(0xC351F0), px256, py256;
     const signed char *o = ov_orient[t->o];
     if (t->kind == 1) {
         int u = o[0] * x + o[1] * z, v = o[2] * x + o[3] * z;
@@ -871,7 +888,7 @@ static void draw_player(void) {
     } else { px256 = t->ax * 256 + 128; py256 = t->ay * 256 + 128; }
     /* heading: world forward of Cdir_y -> map vector -> nearest of 16 screen headings (k * 22.5 deg clockwise from up) */
     static const short sn[16] = {0, 38, 71, 92, 100, 92, 71, 38, 0, -38, -71, -92, -100, -92, -71, -38};
-    int dir = *(volatile int16_t *)0xC35228 + arrow_rotation * 4096 / 360;
+    int dir = *(volatile int16_t *)A(0xC35228) + arrow_rotation * 4096 / 360;
     unsigned w = (unsigned)((dir + 128) >> 8) & 15;
     /* forward = RotMatrix(0, Cdir_y, 0) * (1, 0, 0) = (cos, -sin) in world (x, z): exe 0x410170 -> 0x455a80, checked by
      * emulating it (Cdir_y 0 -> +x, 1024 -> -z) */
@@ -969,7 +986,7 @@ static void draw_zoom_map(void) {
     }
 }
 static void draw_tiles(void) {
-    unsigned char saved[SLOT_SIZE]; memcpy(saved, TEX_SLOT, SLOT_SIZE);
+    unsigned char saved[SLOT_MAX]; memcpy(saved, TEX_SLOT, SLOT_SIZE);
     if (ov_fullscreen && background.used) {
         drawing_background = 1;
         draw_part(&background, 0, 0, 0, 0, 256, 240);
@@ -1010,14 +1027,14 @@ static void reset_zoom(void) {   /* every map open starts at 1x, panned to the m
 static void enter_direct_viewer(void) {
     reset_zoom();
     direct_pending = 0; direct_active = 1; direct_init = 1; ov_fullscreen = 1; nav_held = 0;
-    *(volatile unsigned char *)0xC2E930 = 0;
+    *(volatile unsigned char *)A(0xC2E930) = 0;
     /* Let the original first menu frame initialize the map in its normal order. */
-    *(volatile unsigned char *)0xC2E931 = 0;
-    *(volatile unsigned char *)0xC2E940 = 0;
+    *(volatile unsigned char *)A(0xC2E931) = 0;
+    *(volatile unsigned char *)A(0xC2E940) = 0;
 }
 static void __cdecl menu_begin_hook(int a, int b) {
     compose_needed = 1;
-    ((void(__cdecl *)(int, int))0x4172c0)(a, b);
+    ((void(__cdecl *)(int, int))A(0x4172c0))(a, b);
     if (!direct_pending) return;
     log_text("M direct viewer selected: native map init deferred");
     enter_direct_viewer();
@@ -1026,25 +1043,25 @@ static void __cdecl menu_cleanup_hook(void) {
     reset_zoom();
     if (direct_active) log_text("M direct viewer closed");
     direct_active = direct_pending = 0; ov_fullscreen = 0;
-    ((void(__cdecl *)(void))0x40ba50)();
+    ((void(__cdecl *)(void))A(0x40ba50))();
 }
 static void __cdecl menu_input_hook(void) {
-    if (!direct_active) ((void(__cdecl *)(void))0x465a10)();
+    if (!direct_active) ((void(__cdecl *)(void))A(0x465a10))();
 }
 static void __cdecl menu_status_draw_hook(void) {
-    if (!direct_active) ((void(__cdecl *)(void))0x488310)();
+    if (!direct_active) ((void(__cdecl *)(void))A(0x488310))();
 }
 static void __cdecl selector_draw_hook(void *state) {
-    if (!direct_active) ((void(__cdecl *)(void *))0x43be40)(state);
+    if (!direct_active) ((void(__cdecl *)(void *))A(0x43be40))(state);
 }
 static void direct_map_input(void) {
     /* C38710/12 are mapped actions; the native selector expects raw direction bits. */
-    unsigned held = *(volatile uint16_t *)0xC38710 & 15;
-    unsigned pressed = *(volatile uint16_t *)0xC38712 & 15;
+    unsigned held = *(volatile uint16_t *)A(0xC38710) & 15;
+    unsigned pressed = *(volatile uint16_t *)A(0xC38712) & 15;
     /* zoom key = the game's confirm/examine action (bit 0x40 of the mapped input, exe 0x408825), so config.ini Key_Def and the
      * controller bindings apply; edge-detected on the held bit */
     static int confirm_was;
-    int confirm = ov_fullscreen && (*(volatile uint16_t *)0xC38710 & 0x40) != 0;
+    int confirm = ov_fullscreen && (*(volatile uint16_t *)A(0xC38710) & 0x40) != 0;
     if (edge(confirm, &confirm_was)) { ov_zoom = !ov_zoom; compose_needed = 1; save_settings(); }
     if (!held && !pressed) { nav_held = 0; return; }
     DWORD now = GetTickCount();
@@ -1063,36 +1080,36 @@ static void direct_map_input(void) {
     else if (held && (int32_t)(now - nav_repeat_at) >= 0) { pressed |= held; nav_repeat_at = now + 120; }
     nav_held = held;
     if (!pressed) return;
-    volatile uint16_t *raw = (volatile uint16_t *)0xC3F8E0;
+    volatile uint16_t *raw = (volatile uint16_t *)A(0xC3F8E0);
     uint16_t saved = *raw;
     *raw = (uint16_t)((saved & 0x0fff) | pressed << 12);
-    ((void(__cdecl *)(volatile uint8_t *))0x43bd30)(MAP_STATE);
+    ((void(__cdecl *)(volatile uint8_t *))A(0x43bd30))(MAP_STATE);
     unsigned before = MAP_STATE[6];
-    ((void(__cdecl *)(volatile uint8_t *))0x43bbd0)(MAP_STATE);
+    ((void(__cdecl *)(volatile uint8_t *))A(0x43bbd0))(MAP_STATE);
     *raw = saved;
     if (pressed) log_fmt("Map action=%x page=%d->%d eligible=%x", pressed, before, MAP_STATE[6],
                          MAP_STATE[12] | MAP_STATE[13] << 8 | MAP_STATE[15] << 16);
 }
 static void __cdecl menu_ui_hook(void) {
     if (direct_active && close_pressed()) {
-        ((void(__cdecl *)(void))0x40b9e0)();
+        ((void(__cdecl *)(void))A(0x40b9e0))();
         return;
     }
     if (direct_active && ov_fullscreen) {
-        if (*(volatile unsigned char *)0xC2E931 == 7) return;
-        *(volatile unsigned char *)0xC2E930 = 0;
-        *(volatile unsigned char *)0xC2E931 = 1;
+        if (*(volatile unsigned char *)A(0xC2E931) == 7) return;
+        *(volatile unsigned char *)A(0xC2E930) = 0;
+        *(volatile unsigned char *)A(0xC2E931) = 1;
         /* State 1 skips the selector's case 0, which is where the game runs map init (0x40b639). */
         /* init (0x43ca60) sets the page; the floor/area eligibility bytes [12]/[13] are filled by the selector refresh
          * 0x43bd30, which otherwise runs only after an input (arrows missing on the first open after loading) */
-        if (direct_init) { ((void(__cdecl *)(void))0x43ca60)(); ((void(__cdecl *)(volatile uint8_t *))0x43bd30)(MAP_STATE);
+        if (direct_init) { ((void(__cdecl *)(void))A(0x43ca60))(); ((void(__cdecl *)(volatile uint8_t *))A(0x43bd30))(MAP_STATE);
                            direct_init = 0; compose_needed = 1;
                            log_fmt("M map init stage=%d page=%d", MAP_STATE[5], MAP_STATE[6], 0, 0); }
         direct_map_input();
         render_overlay(MAP_STATE[6], 48, 28);
         return;
     }
-    ((void(__cdecl *)(void))0x40bb60)();
+    ((void(__cdecl *)(void))A(0x40bb60))();
 }
 
 /* ---------- input (map screen + game window in foreground) */
@@ -1106,12 +1123,12 @@ static void write_capture(void) {
     memcpy(path, ini_path, n - 3); memcpy(path + n - 3, "capture.txt", 12);
     wsprintfA(tmp, "%s.tmp", path);
     int len = wsprintfA(buf, "page=%d stage=%d slot=%d stage_no=%d room=%d jill=%d fullscreen=%d\r\n", MAP_STATE[6], MAP_STATE[5],
-                        MAP_STATE[7], STAGE_NO, *(volatile uint8_t *)0xC386F1, jill(), ov_fullscreen);
+                        MAP_STATE[7], STAGE_NO, *(volatile uint8_t *)A(0xC386F1), jill(), ov_fullscreen);
     len += wsprintfA(buf + len, "toggles=%d%d%d%d%d%d%d%d%d scope=%d names=%d legend=%d keyside=%d\r\n", toggles[0], toggles[1], toggles[2],
                      toggles[3], toggles[4], toggles[5], toggles[6], toggles[7], toggles[8], scope, item_names, legend_on, ov_key_side);
     for (unsigned g = 0; g < 10; g++) {   /* SCD ck groups 0..9 (3: enemy kills, 7: pickups, 8: visited/maps) */
         len += wsprintfA(buf + len, "ck%d=", g);
-        for (unsigned i = 0; i < 32; i++) len += wsprintfA(buf + len, "%02x", ((volatile uint8_t *)ck_group[g])[i]);
+        for (unsigned i = 0; i < 32; i++) len += wsprintfA(buf + len, "%02x", ((volatile uint8_t *)A(ck_group_jp[g]))[i]);
         len += wsprintfA(buf + len, "\r\n");
     }
     HANDLE h = CreateFileA(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
@@ -1193,7 +1210,7 @@ static void __cdecl map_draw_hook(void *state) {
 /* HD textures off: the overlay's x8 textures cannot be sampled, so draw only a small 1:1 English notice. */
 static unsigned char notice_px[TILE_TEX * TILE_TEX / 2];
 static void draw_hd_notice(void) {
-    unsigned char saved[SLOT_SIZE]; memcpy(saved, TEX_SLOT, SLOT_SIZE);
+    unsigned char saved[SLOT_MAX]; memcpy(saved, TEX_SLOT, SLOT_SIZE);
     if (!notice_tile.used && !notice_failed) {
         memcpy(notice_px, ov_notice_pixels, sizeof ov_notice_pixels);
         if (!upload_tile(&notice_tile, notice_px, legend_pal, TILE_TEX)) notice_failed = 1;
@@ -1219,8 +1236,9 @@ static void resolve_mode(void) {
     if (mode_resolved) return;
     mode_resolved = 1;
     detect_hd_off();
-    sd_mode = display_mode == 2 || (display_mode == 0 && hd_off);
-    if (sd_mode) { ov_key_side = 0; log_text(display_mode == 2 ? "SD mode: DisplayMode=SD; 1x markers and names, size, opacity and item-name settings do not apply" : "SD mode: HD is not available (Auto); 1x markers and names, size, opacity and item-name settings do not apply"); }
+    sd_mode = game || display_mode == 2 || (display_mode == 0 && hd_off);   /* the Steam ResidentEvil.exe builds have no HD path */
+    if (game) { ov_key_side = 0; log_text("SD mode: this game exe has no HD mode (Classic REbirth runs only the Japanese Biohazard.exe)"); }
+    else if (sd_mode) { ov_key_side = 0; log_text(display_mode == 2 ? "SD mode: DisplayMode=SD; 1x markers and names, size, opacity and item-name settings do not apply" : "SD mode: HD is not available (Auto); 1x markers and names, size, opacity and item-name settings do not apply"); }
     else if (hd_off) log_text("WARNING: DisplayMode=HD but HD is not available (needs Classic REbirth with HDLoader=1, RetroMode and LowResEnable off): only a notice is drawn. Use DisplayMode=Auto or SD.");
     else log_text("HD mode");
 }
@@ -1291,8 +1309,14 @@ __attribute__((used)) void __cdecl ov_scale_command(unsigned char *cmd) {
     uv[0] = (uint16_t)(uv[0] * ov_uv_scale); uv[1] = (uint16_t)(uv[1] * ov_uv_scale);
     uv[2] = (uint16_t)((uv[2] + 1) * ov_uv_scale - 1); uv[3] = (uint16_t)((uv[3] + 1) * ov_uv_scale - 1);
 }
+/* Japanese: replaces `call 0x47a9b0` (Marni submit, thiscall: ecx = renderer, args cmd, depth; ret 8).
+ * Steam ResidentEvil.exe: replaces the 13 bytes `mov edx,[renderer]; mov ecx,edx; mov eax,[edx]; call [eax+0x28]` (same
+ * arguments, same ret 8) with `call submit_stub` + 8 nops, so the stub loads the renderer and jumps through its vtable. */
+__attribute__((used)) uintptr_t submit_this, submit_fn = 0x47a9b0;
 __attribute__((naked)) static void submit_stub(void) {
-    __asm__ volatile("pushl %ecx\n pushl 8(%esp)\n call _ov_scale_command\n addl $4,%esp\n popl %ecx\n cmpl $0,_ov_uv_scale\n je 1f\n cmpl $0,_ov_fullscreen\n je 1f\n movl $25,8(%esp)\n cmpl $0,_drawing_background\n je 1f\n movl $26,8(%esp)\n cmpl $1,_drawing_background\n jne 1f\n movl $27,8(%esp)\n1: movl $0x47a9b0,%eax\n jmp *%eax\n");
+    __asm__ volatile("pushl %ecx\n pushl 8(%esp)\n call _ov_scale_command\n addl $4,%esp\n popl %ecx\n cmpl $0,_ov_uv_scale\n je 1f\n cmpl $0,_ov_fullscreen\n je 1f\n movl $25,8(%esp)\n cmpl $0,_drawing_background\n je 1f\n movl $26,8(%esp)\n cmpl $1,_drawing_background\n jne 1f\n movl $27,8(%esp)\n"
+                     "1: movl _submit_this,%eax\n testl %eax,%eax\n jne 2f\n movl _submit_fn,%eax\n jmp *%eax\n"
+                     "2: movl (%eax),%ecx\n movl (%ecx),%eax\n jmp *0x28(%eax)\n");
 }
 
 static int patch_call(uintptr_t at, uintptr_t expect, void *target) {
@@ -1304,36 +1328,58 @@ static int patch_call(uintptr_t at, uintptr_t expect, void *target) {
     VirtualProtect((void *)at, 5, old, &ignored);
     return 1;
 }
+static int vcall_submit_ok(uintptr_t at, uintptr_t this_ptr) {   /* 8b 15 <this> 8b ca 8b 02 ff 50 28 */
+    const unsigned char *b = (const unsigned char *)at;
+    return b[0] == 0x8b && b[1] == 0x15 && *(const uint32_t *)(b + 2) == this_ptr && b[6] == 0x8b && b[7] == 0xca &&
+           b[8] == 0x8b && b[9] == 0x02 && b[10] == 0xff && b[11] == 0x50 && b[12] == 0x28;
+}
+static void patch_vcall_submit(uintptr_t at, void *target) {
+    DWORD old, ignored;
+    if (!VirtualProtect((void *)at, 13, PAGE_EXECUTE_READWRITE, &old)) return;
+    unsigned char *b = (unsigned char *)at;
+    b[0] = 0xe8; *(int32_t *)(b + 1) = (int32_t)((uintptr_t)target - at - 5);
+    for (int i = 5; i < 13; i++) b[i] = 0x90;
+    FlushInstructionCache(GetCurrentProcess(), b, 13);
+    VirtualProtect((void *)at, 13, old, &ignored);
+}
+static int call_ok(uintptr_t at, uintptr_t target) { return *(unsigned char *)at == 0xe8 && at + 5 + *(int32_t *)(at + 1) == target; }
 
 /* Verify every call site, then patch them all. loud=0 while the code may still be packed (Steam), so a retry stays quiet. */
 static int try_install(int loud) {
     /* No Classic REbirth is fine: the map hooks below patch the exe's own call sites (checked first) and use its texture/sprite functions; only the HD overlay needs REbirth (SD mode then). */
     static const uintptr_t draw_sites[] = {0x43c491, 0x43c4f3, 0x43c53f, 0x43c5f5, 0x43c620, 0x43c645, 0x43c704, 0x43c773, 0x43c784};
-    /* verify everything before patching anything */
-    for (unsigned i = 0; i < sizeof draw_sites / sizeof *draw_sites; i++) {
-        uintptr_t a = draw_sites[i];
-        if (*(unsigned char *)a != 0xe8 || a + 5 + *(int32_t *)(a + 1) != 0x43c7c0) { if (loud) log_fmt("Unexpected map draw site %x bytes %x %x", (int)a, *(int *)a, *(unsigned char *)(a + 4), 0); return 0; }
-    }
-    const uintptr_t up[] = {0x43c158, 0x43c2bc};
-    for (unsigned i = 0; i < 2; i++) if (*(unsigned char *)up[i] != 0xe8 || up[i] + 5 + *(int32_t *)(up[i] + 1) != 0x43f950) { if (loud) log_text("Unexpected upload site"); return 0; }
-    if (*(unsigned char *)0x441de5 != 0xe8 || 0x441de5 + 5 + *(int32_t *)(0x441de6) != 0x47a9b0) { if (loud) log_text("Unexpected Add_sprt submit site"); return 0; }
-    const uintptr_t direct_sites[] = {0x48d0aa, 0x48d0a2, 0x40b5ac, 0x40b5c2, 0x40b91b, 0x40b958, 0x40b96b, 0x40b6d6, 0x40b6ed, 0x43be2a};
-    const uintptr_t direct_targets[] = {0x414dd0, 0x414e60, 0x4172c0, 0x40ba50, 0x40ba50, 0x40ba50, 0x40bb60, 0x465a10, 0x488310, 0x43be40};
+    static const uintptr_t up[] = {0x43c158, 0x43c2bc};
+    static const uintptr_t direct_sites[] = {0x48d0aa, 0x48d0a2, 0x40b5ac, 0x40b5c2, 0x40b91b, 0x40b958, 0x40b96b, 0x40b6d6, 0x40b6ed, 0x43be2a};
+    static const uintptr_t direct_targets[] = {0x414dd0, 0x414e60, 0x4172c0, 0x40ba50, 0x40ba50, 0x40ba50, 0x40bb60, 0x465a10, 0x488310, 0x43be40};
     void *direct_hooks[] = {camera_update_hook, camera_change_hook, menu_begin_hook, menu_cleanup_hook,
                            menu_cleanup_hook, menu_cleanup_hook, menu_ui_hook, menu_input_hook, menu_status_draw_hook, selector_draw_hook};
+    uintptr_t dsite[sizeof direct_sites / sizeof *direct_sites], dtarget[sizeof direct_sites / sizeof *direct_sites];
+    for (unsigned i = 0; i < sizeof direct_sites / sizeof *direct_sites; i++) {   /* 0x40b5ac has no unique byte match: the build table has it */
+        dsite[i] = direct_sites[i] == 0x40b5ac && game ? game->menu_site : A(direct_sites[i]);
+        dtarget[i] = A(direct_targets[i]);
+    }
+    const uintptr_t draw_fn = A(0x43c7c0), upload_fn_va = A(0x43f950);
+    if (addr_missing) { log_fmt("Address %x missing from the build table; not installed", (int)addr_missing, 0, 0, 0); return 0; }
+    /* verify everything before patching anything */
+    for (unsigned i = 0; i < sizeof draw_sites / sizeof *draw_sites; i++) {
+        uintptr_t a = A(draw_sites[i]);
+        if (!call_ok(a, draw_fn)) { if (loud) log_fmt("Unexpected map draw site %x bytes %x %x", (int)a, *(int *)a, *(unsigned char *)(a + 4), 0); return 0; }
+    }
+    for (unsigned i = 0; i < 2; i++) if (!call_ok(A(up[i]), upload_fn_va)) { if (loud) log_text("Unexpected upload site"); return 0; }
+    if (game ? !vcall_submit_ok(game->submit_site, game->submit_this) : !call_ok(0x441de5, 0x47a9b0)) { if (loud) log_text("Unexpected Add_sprt submit site"); return 0; }
     for (unsigned i = 0; i < sizeof direct_sites / sizeof *direct_sites; i++) {
-        uintptr_t at = direct_sites[i];
-        if (*(unsigned char *)at != 0xe8 || at + 5 + *(int32_t *)(at + 1) != direct_targets[i]) {
-            if (loud) log_fmt("Unexpected direct map call %x bytes %x %x", (int)at, *(int *)at, *(unsigned char *)(at + 4), 0);
+        if (!call_ok(dsite[i], dtarget[i])) {
+            if (loud) log_fmt("Unexpected direct map call %x bytes %x %x", (int)dsite[i], *(int *)dsite[i], *(unsigned char *)(dsite[i] + 4), 0);
             return 0;
         }
     }
     load_settings();
-    for (unsigned i = 0; i < sizeof draw_sites / sizeof *draw_sites; i++) patch_call(draw_sites[i], 0x43c7c0, (void *)map_draw_hook);
-    patch_call(0x43c158, 0x43f950, (void *)upload_page_hook);
-    patch_call(0x43c2bc, 0x43f950, (void *)upload_flash_hook);
-    patch_call(0x441de5, 0x47a9b0, (void *)submit_stub);
-    for (unsigned i = 0; i < sizeof direct_sites / sizeof *direct_sites; i++) patch_call(direct_sites[i], direct_targets[i], direct_hooks[i]);
+    for (unsigned i = 0; i < sizeof draw_sites / sizeof *draw_sites; i++) patch_call(A(draw_sites[i]), draw_fn, (void *)map_draw_hook);
+    patch_call(A(0x43c158), upload_fn_va, (void *)upload_page_hook);
+    patch_call(A(0x43c2bc), upload_fn_va, (void *)upload_flash_hook);
+    if (game) { submit_this = game->submit_this; patch_vcall_submit(game->submit_site, (void *)submit_stub); }
+    else patch_call(0x441de5, 0x47a9b0, (void *)submit_stub);
+    for (unsigned i = 0; i < sizeof direct_sites / sizeof *direct_sites; i++) patch_call(dsite[i], dtarget[i], direct_hooks[i]);
     log_fmt("Annotated Map installed: markers=%d bitmaps=%d lang=%d scope=%d", OV_MARKER_COUNT, OV_BITMAP_COUNT, english, scope);
     return 1;
 }
@@ -1374,8 +1420,12 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *unused) {
     log_fmt("DllMain module=%x file=%d", (int)(uintptr_t)inst, (int)GetModuleFileNameA(inst, path, MAX_PATH), 0, 0);
     if ((uintptr_t)GetModuleHandleA(NULL) != 0x400000) return TRUE;
     IMAGE_NT_HEADERS32 *nt = (void *)(0x400000 + ((IMAGE_DOS_HEADER *)0x400000)->e_lfanew);
-    if (nt->FileHeader.TimeDateStamp != EXE_TIMESTAMP) { log_text("Unsupported Biohazard.exe; not installed"); return TRUE; }
-    int packed = nt->OptionalHeader.SizeOfImage != EXE_IMAGE_SIZE;   /* GOG 0x990000; Steam (Enigma) 0x5385000 */
+    if (nt->FileHeader.TimeDateStamp != EXE_TIMESTAMP) {   /* Steam english / french / german ResidentEvil.exe: SD only */
+        for (unsigned i = 0; i < sizeof builds / sizeof *builds; i++) if (builds[i].timestamp == nt->FileHeader.TimeDateStamp) game = &builds[i];
+        if (!game) { log_fmt("Unsupported game exe (timestamp %x); not installed", (int)nt->FileHeader.TimeDateStamp, 0, 0, 0); return TRUE; }
+        log_fmt("Steam ResidentEvil.exe build %x (SD mode only)", (int)game->timestamp, 0, 0, 0);
+    }
+    int packed = nt->OptionalHeader.SizeOfImage != EXE_IMAGE_SIZE;   /* GOG 0x990000; Steam (Enigma) 0x5385000 and up */
     if (try_install(!packed) || !packed) return TRUE;
     deferred_hook = SetWindowsHookExA(WH_CBT, deferred_install, NULL, GetCurrentThreadId());
     log_fmt("Packed exe (image %x): install deferred to window creation, hook=%d", (int)nt->OptionalHeader.SizeOfImage, deferred_hook != NULL, 0, 0);

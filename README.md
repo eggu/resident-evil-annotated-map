@@ -4,7 +4,7 @@ English | [한국어](README.ko.md)
 
 <p align="center"><img src="docs/logo.png" alt="RE1 Annotated Map — Survivor’s Notes" width="320"></p>
 
-A bilingual ASI map mod for the original Resident Evil PC release (GOG or Steam Japanese `Biohazard.exe`; [Classic REbirth 1.1.3 or later](https://classicrebirth.com/index.php/re1cb-changelog/) is needed for HD mode). Shows room names, locked doors and required keys, key items, documents and maps, puzzles, story events, common items, enemies, typewriters and item boxes.
+A bilingual ASI map mod for the original Resident Evil PC release (GOG Japanese `Biohazard.exe`, or Steam in any language; HD mode needs the Japanese version with [Classic REbirth 1.1.3 or later](https://classicrebirth.com/index.php/re1cb-changelog/), SD mode works everywhere). Shows room names, locked doors and required keys, key items, documents and maps, puzzles, story events, common items, enemies, typewriters and item boxes.
 
 - The status-screen map shows icons; the full-screen map opened with **Tab** (controller **START**) also shows room names, and item names with **H**.
 - Collected items, unlocked doors, solved puzzles, story events that have happened and killed enemies disappear. Rooms with remaining items are tinted amber.
@@ -32,7 +32,7 @@ A bilingual ASI map mod for the original Resident Evil PC release (GOG or Steam 
 
 1. Download `RE1-Annotated-Map-<version>.zip` from [Releases](https://github.com/eggu/resident-evil-annotated-map/releases). The `Source code` archives are not installable packages.
 2. Close the game and copy the ZIP contents (`dsound.dll`, `scripts/`) into the folder containing `Biohazard.exe`, preserving the directory structure. No REbirth **MOD SELECTION** step is needed.
-   - Steam: this is the `japanese` folder (`steamapps\common\4249100_Biohazard\japanese`). Set `LanguageSetting=japanese` in `4249100_Launcher.ini` so the launcher starts the Japanese game. The map text language is set separately in the mod (`\` key).
+   - Steam: copy into the folder of the language you play under `steamapps\common\4249100_Biohazard` (`japanese`, `english`, `french` or `german`; `LanguageSetting` in `4249100_Launcher.ini` picks it). English, French and German use SD mode. The map text language is set separately in the mod (`\` key).
 3. Classic REbirth is installed separately and is needed only for HD mode. [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) v9.7.4 (MIT) is included as `dsound.dll`.
    - If Ultimate ASI Loader is already installed as `dsound.dll` (for example by REuncap), you can skip `dsound.dll`.
    - If a different `dsound.dll` (such as DSOAL) is present, do not overwrite it; copy the included `dsound.dll` as `winmm.dll` instead.
@@ -41,7 +41,7 @@ Upgrading from 1.1.x: close the game and extract the new ZIP over the old files.
 
 Upgrading from 1.0.x or 1.1.0: first delete `RE1.AnnotatedMap.dll` and `mod_annotated_map/` from the game folder. To keep your settings, move `mod_annotated_map/RE1.AnnotatedMap.ini` into `scripts/` in place of the default INI.
 
-To uninstall, delete `scripts/RE1.AnnotatedMap.asi`, `.ini` and `.log`, and `dsound.dll` if no other ASI mod uses it. The mod does not modify the EXE or saves. Unsupported executables (timestamp other than `0x3642d468`) are left unpatched.
+To uninstall, delete `scripts/RE1.AnnotatedMap.asi`, `.ini` and `.log`, and `dsound.dll` if no other ASI mod uses it. The mod does not modify the EXE or saves. Other executables are left unpatched.
 
 Compatible with the [Korean HD translation mod](https://github.com/eggu/resident-evil-korean-hd-translation).
 

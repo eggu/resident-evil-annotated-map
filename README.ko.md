@@ -4,7 +4,7 @@
 
 <p align="center"><img src="docs/logo.png" alt="RE1 Annotated Map — Survivor’s Notes" width="320"></p>
 
-**상세 지도: 생존자의 메모** — 원작 Resident Evil PC판(GOG 또는 Steam 일본어판 `Biohazard.exe`, HD 모드에는 [Classic REbirth 1.1.3 이상](https://classicrebirth.com/index.php/re1cb-changelog/) 필요)의 지도에 방 이름, 잠긴 문과 필요한 열쇠, 핵심 아이템, 문서·지도, 퍼즐, 스토리 이벤트, 일반 아이템, 적, 타자기·아이템 상자를 표시하는 ASI 모드입니다. 한국어/영어를 지원합니다.
+**상세 지도: 생존자의 메모** — 원작 Resident Evil PC판(GOG 일본어판 `Biohazard.exe` 또는 Steam판 전 언어. HD 모드는 일본어판과 [Classic REbirth 1.1.3 이상](https://classicrebirth.com/index.php/re1cb-changelog/) 필요, SD 모드는 모두 사용 가능)의 지도에 방 이름, 잠긴 문과 필요한 열쇠, 핵심 아이템, 문서·지도, 퍼즐, 스토리 이벤트, 일반 아이템, 적, 타자기·아이템 상자를 표시하는 ASI 모드입니다. 한국어/영어를 지원합니다.
 
 - 상태 화면 지도에는 아이콘만, **Tab**(패드 **START**)으로 여는 전체 화면 지도에는 방 이름과, **H**로 아이템 이름까지 표시합니다.
 - 주운 아이템, 연 문, 푼 퍼즐, 이미 일어난 스토리 이벤트, 쓰러뜨린 적은 지도에서 사라집니다. 아이템이 남은 방은 호박색으로 칠합니다.
@@ -32,7 +32,7 @@
 
 1. [Releases](https://github.com/eggu/resident-evil-annotated-map/releases)에서 `RE1-Annotated-Map-<버전>.zip`을 받습니다. `Source code`는 설치 파일이 아닙니다.
 2. 게임을 종료하고 ZIP의 내용(`dsound.dll`, `scripts/`)을 `Biohazard.exe`가 있는 게임 폴더에 폴더 구조 그대로 복사합니다. REbirth **MOD SELECTION**에서 체크할 필요는 없습니다.
-   - Steam판은 `japanese` 폴더(`steamapps\common\4249100_Biohazard\japanese`)입니다. `4249100_Launcher.ini`에서 `LanguageSetting=japanese`로 두어 일본어판이 실행되게 합니다. 지도 글자 언어는 모드에서 따로 정합니다(`\` 키).
+   - Steam판은 `steamapps\common\4249100_Biohazard` 아래 플레이하는 언어의 폴더(`japanese`, `english`, `french`, `german`)에 복사합니다. 실행되는 언어는 `4249100_Launcher.ini`의 `LanguageSetting`으로 정해집니다. 영어·프랑스어·독일어판은 SD 모드로 표시됩니다. 지도 글자 언어는 모드에서 따로 정합니다(`\` 키).
 3. Classic REbirth는 별도로 설치하며 HD 모드에만 필요합니다. ASI 로더인 [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) v9.7.4(MIT)가 `dsound.dll`로 포함되어 있습니다.
    - REuncap 등으로 Ultimate ASI Loader가 이미 `dsound.dll`로 설치되어 있으면 `dsound.dll`은 건너뛰어도 됩니다.
    - ASI 로더가 아닌 다른 `dsound.dll`(예: DSOAL)이 있으면 덮어쓰지 말고, 포함된 `dsound.dll`을 `winmm.dll` 이름으로 복사하세요.
@@ -41,7 +41,7 @@
 
 1.0.x 또는 1.1.0에서 업그레이드: 먼저 게임 폴더의 `RE1.AnnotatedMap.dll`과 `mod_annotated_map/`을 지웁니다. 기존 설정을 유지하려면 `mod_annotated_map/RE1.AnnotatedMap.ini`를 `scripts/`로 옮겨 기본 INI 대신 사용하세요.
 
-제거: `scripts/RE1.AnnotatedMap.asi`, `.ini`, `.log`를 지웁니다. 다른 ASI 모드가 없으면 `dsound.dll`도 지웁니다. EXE와 세이브는 수정하지 않습니다. 지원 대상이 아닌 `Biohazard.exe`(타임스탬프 `0x3642d468`이 아닌 경우)에서는 아무것도 패치하지 않습니다.
+제거: `scripts/RE1.AnnotatedMap.asi`, `.ini`, `.log`를 지웁니다. 다른 ASI 모드가 없으면 `dsound.dll`도 지웁니다. EXE와 세이브는 수정하지 않습니다. 지원하지 않는 실행 파일에서는 아무것도 패치하지 않습니다.
 
 [한글 HD 번역 모드](https://github.com/eggu/resident-evil-korean-hd-translation)와 함께 사용할 수 있습니다.
 
